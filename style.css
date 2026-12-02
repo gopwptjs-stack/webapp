@@ -1,6 +1,4 @@
-/* ========================================
-   1. 전체 기본 설정
-======================================== */
+/* 1. 전체 기본 설정 */
 
 * {
     box-sizing: border-box;
@@ -14,10 +12,7 @@ body {
     color: #333;
 }
 
-
-/* ========================================
-   2. 제목
-======================================== */
+/* 2. 제목 */
 
 header {
     text-align: center;
@@ -34,10 +29,81 @@ header p {
     color: #777;
 }
 
+/* 3. 로그인 및 회원가입 화면 */
 
-/* ========================================
-   3. 전체 화면 배치
-======================================== */
+.auth-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 60vh;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 420px;
+}
+
+.auth-card h2 {
+    text-align: center;
+    color: #16a34a;
+    font-size: 24px;
+    margin-bottom: 30px;
+}
+
+#authButton {
+    width: 100%;
+    margin-top: 5px;
+}
+
+#switchAuth {
+    width: 100%;
+    margin-top: 12px;
+}
+
+#authMessage {
+    font-size: 14px;
+    text-align: center;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.auth-success {
+    color: #16a34a;
+}
+
+.auth-error {
+    color: #dc2626;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* 4. 로그인 사용자 및 로그아웃 */
+
+.user-bar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    max-width: 1600px;
+    margin: 0 auto 20px;
+}
+
+#userEmail {
+    font-size: 14px;
+    font-weight: bold;
+    color: #555;
+    overflow-wrap: anywhere;
+}
+
+#logoutButton {
+    padding: 10px 18px;
+}
+
+/* 5. 전체 화면 배치 */
 
 .container {
     display: grid;
@@ -62,10 +128,7 @@ h2 {
     margin-bottom: 20px;
 }
 
-
-/* ========================================
-   4. 입력창
-======================================== */
+/* 6. 입력창 */
 
 label {
     display: block;
@@ -99,10 +162,7 @@ input[type="checkbox"] {
     cursor: pointer;
 }
 
-
-/* ========================================
-   5. 버튼 디자인
-======================================== */
+/* 7. 버튼 디자인 */
 
 button {
     border: none;
@@ -146,10 +206,7 @@ button:hover {
     display: none !important;
 }
 
-
-/* ========================================
-   6. 수입 및 지출 색상
-======================================== */
+/* 8. 수입 및 지출 색상 */
 
 .income {
     color: #dc2626;
@@ -167,10 +224,7 @@ button:hover {
     color: #dc2626;
 }
 
-
-/* ========================================
-   7. 년, 월, 일 조회
-======================================== */
+/* 9. 년, 월, 일 조회 */
 
 .date-filter {
     display: grid;
@@ -188,10 +242,7 @@ button:hover {
     margin-bottom: 15px;
 }
 
-
-/* ========================================
-   8. 내역 목록
-======================================== */
+/* 10. 내역 목록 */
 
 .toolbar {
     display: flex;
@@ -271,10 +322,7 @@ tr:hover {
     padding: 30px 0;
 }
 
-
-/* ========================================
-   9. 잔액 부족 경고
-======================================== */
+/* 11. 잔액 부족 경고 */
 
 #balanceWarning {
     background-color: #fef2f2;
@@ -289,10 +337,7 @@ tr:hover {
     font-weight: bold;
 }
 
-
-/* ========================================
-   10. 총수입, 총지출, 잔액
-======================================== */
+/* 12. 총수입, 총지출, 잔액 */
 
 .summary {
     display: flex;
@@ -325,10 +370,7 @@ tr:hover {
     overflow-wrap: anywhere;
 }
 
-
-/* ========================================
-   11. 전체 내역 건수
-======================================== */
+/* 13. 전체 내역 건수 */
 
 .record-summary {
     margin-top: 20px;
@@ -345,10 +387,7 @@ tr:hover {
     white-space: nowrap;
 }
 
-
-/* ========================================
-   12. 하단 통계 영역
-======================================== */
+/* 14. 하단 통계 영역 */
 
 .chart-section {
     grid-column: 1 / -1;
@@ -373,10 +412,7 @@ tr:hover {
     font-size: 18px;
 }
 
-
-/* ========================================
-   13. 원형 도넛 차트
-======================================== */
+/* 15. 원형 도넛 차트 */
 
 .donut-chart {
     width: 100%;
@@ -414,10 +450,7 @@ tr:hover {
     overflow-wrap: anywhere;
 }
 
-
-/* ========================================
-   14. 차트 상세 목록
-======================================== */
+/* 16. 차트 상세 목록 */
 
 .chart-legend {
     display: flex;
@@ -451,10 +484,7 @@ tr:hover {
     margin-top: 20px;
 }
 
-
-/* ========================================
-   15. 태블릿 및 모바일 대응
-======================================== */
+/* 17. 태블릿 및 모바일 대응 */
 
 @media (max-width: 1100px) {
 
@@ -484,6 +514,10 @@ tr:hover {
 
     header h1 {
         font-size: 28px;
+    }
+
+    .auth-card {
+        padding: 25px;
     }
 
     .summary-box {
@@ -519,6 +553,10 @@ tr:hover {
     .record-summary {
         font-size: 13px;
         padding: 12px;
+    }
+
+    .user-bar {
+        justify-content: space-between;
     }
 
 }

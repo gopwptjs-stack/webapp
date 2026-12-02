@@ -9,236 +9,312 @@
 
     <link rel="stylesheet" href="./style.css">
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
+
     <script src="./script.js" defer></script>
 </head>
 
 <body>
 
     <header>
-        <h1>가계부</h1>
+        <h1>💰 MoneyLog</h1>
         <p>나의 수입과 지출을 한눈에 관리하세요.</p>
     </header>
 
-    <main class="container">
+    <!-- 로그인 및 회원가입 -->
+    <section id="authScreen" class="auth-container">
+        <div class="card auth-card">
 
-        <!-- 왼쪽: 내역 입력 -->
-        <section class="card">
+            <h2 id="authTitle">로그인</h2>
 
-            <h2>내역 입력</h2>
+            <form id="authForm">
 
-            <form id="moneyForm">
-
-                <label for="date">날짜</label>
-                <input type="date" id="date" required>
-
-                <label for="type">구분</label>
-                <select id="type">
-                    <option value="income">수입</option>
-                    <option value="expense">지출</option>
-                </select>
-
-                <label for="category">카테고리</label>
-                <select id="category"></select>
-
-                <label for="description">내용</label>
-                <input type="text"
-                       id="description"
-                       placeholder="내용을 입력하세요"
+                <label for="email">이메일</label>
+                <input type="email"
+                       id="email"
+                       placeholder="이메일을 입력하세요"
+                       autocomplete="email"
                        required>
 
-                <label for="amount">금액</label>
-                <input type="number"
-                       id="amount"
-                       placeholder="금액을 입력하세요"
-                       min="1"
-                       max="999999999999"
-                       step="1"
+                <label for="password">비밀번호</label>
+                <input type="password"
+                       id="password"
+                       placeholder="비밀번호를 입력하세요"
+                       autocomplete="current-password"
+                       minlength="6"
                        required>
 
-                <button type="submit" id="addButton">
-                    추가
-                </button>
-
-                <button type="button"
-                        id="cancelButton"
-                        class="secondary"
-                        hidden>
-                    수정 취소
+                <button type="submit" id="authButton">
+                    로그인
                 </button>
 
             </form>
 
-        </section>
-
-        <!-- 오른쪽: 내역 목록 -->
-        <section class="card">
-
-            <h2>📋 내역 목록</h2>
-
-            <!-- 년, 월, 일 조회 -->
-            <div class="date-filter">
-
-                <div>
-                    <label for="yearFilter">년도</label>
-                    <select id="yearFilter"></select>
-                </div>
-
-                <div>
-                    <label for="monthFilter">월</label>
-                    <select id="monthFilter"></select>
-                </div>
-
-                <div>
-                    <label for="dayFilter">일</label>
-                    <select id="dayFilter"></select>
-                </div>
-
-            </div>
-
             <button type="button"
-                    id="resetFilter"
+                    id="switchAuth"
                     class="secondary">
-                전체 기간 조회
+                회원가입
             </button>
 
-            <!-- 내역 관리 버튼 -->
-            <div class="toolbar">
+            <p id="authMessage" role="status"></p>
+
+        </div>
+    </section>
+
+    <!-- 로그인 이후 가계부 화면 -->
+    <div id="appScreen" hidden>
+
+        <div class="user-bar">
+
+            <span id="userEmail"></span>
+
+            <button type="button"
+                    id="logoutButton"
+                    class="danger">
+                로그아웃
+            </button>
+
+        </div>
+
+        <main class="container">
+
+            <!-- 내역 입력 -->
+            <section class="card">
+
+                <h2>내역 입력</h2>
+
+                <form id="moneyForm">
+
+                    <label for="date">날짜</label>
+                    <input type="date" id="date" required>
+
+                    <label for="type">구분</label>
+                    <select id="type">
+                        <option value="income">수입</option>
+                        <option value="expense">지출</option>
+                    </select>
+
+                    <label for="category">카테고리</label>
+                    <select id="category"></select>
+
+                    <label for="description">내용</label>
+                    <input type="text"
+                           id="description"
+                           placeholder="내용을 입력하세요"
+                           required>
+
+                    <label for="amount">금액</label>
+                    <input type="number"
+                           id="amount"
+                           placeholder="금액을 입력하세요"
+                           min="1"
+                           max="999999999999"
+                           step="1"
+                           required>
+
+                    <button type="submit" id="addButton">
+                        추가
+                    </button>
+
+                    <button type="button"
+                            id="cancelButton"
+                            class="secondary"
+                            hidden>
+                        수정 취소
+                    </button>
+
+                </form>
+
+            </section>
+
+            <!-- 내역 목록 -->
+            <section class="card">
+
+                <h2>📋 내역 목록</h2>
+
+                <!-- 날짜 조회 -->
+                <div class="date-filter">
+
+                    <div>
+                        <label for="yearFilter">년도</label>
+                        <select id="yearFilter"></select>
+                    </div>
+
+                    <div>
+                        <label for="monthFilter">월</label>
+                        <select id="monthFilter"></select>
+                    </div>
+
+                    <div>
+                        <label for="dayFilter">일</label>
+                        <select id="dayFilter"></select>
+                    </div>
+
+                </div>
 
                 <button type="button"
-                        id="selectAll"
+                        id="resetFilter"
                         class="secondary">
-                    전체 선택
+                    전체 기간 조회
                 </button>
 
-                <button type="button"
-                        id="deselectAll"
-                        class="secondary">
-                    전체 선택 해제
-                </button>
+                <!-- 내역 관리 버튼 -->
+                <div class="toolbar">
 
-                <button type="button"
-                        id="deleteSelected"
-                        class="danger">
-                    선택 삭제
-                </button>
+                    <button type="button"
+                            id="selectAll"
+                            class="secondary">
+                        전체 선택
+                    </button>
 
-            </div>
+                    <button type="button"
+                            id="deselectAll"
+                            class="secondary">
+                        전체 선택 해제
+                    </button>
 
-            <!-- 내역 테이블 -->
-            <div class="table-wrap">
+                    <button type="button"
+                            id="deleteSelected"
+                            class="danger">
+                        선택 삭제
+                    </button>
 
-                <table>
-
-                    <thead>
-                        <tr>
-                            <th>선택</th>
-                            <th>날짜</th>
-                            <th>구분</th>
-                            <th>카테고리</th>
-                            <th>내용</th>
-                            <th>금액</th>
-                            <th>관리</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="recordList"></tbody>
-
-                </table>
-
-                <p id="emptyMessage">
-                    아직 내역이 없어요.
-                </p>
-
-            </div>
-
-            <!-- 잔액 부족 경고 -->
-            <div id="balanceWarning" role="alert" hidden>
-                ⚠️ 지출이 수입보다 많아요
-            </div>
-
-            <!-- 총수입, 총지출, 잔액 -->
-            <div class="summary">
-
-                <div class="summary-box">
-                    <p>총수입</p>
-                    <strong id="totalIncome"
-                            class="income">0원</strong>
-                </div>
-
-                <div class="summary-box">
-                    <p>총지출</p>
-                    <strong id="totalExpense"
-                            class="expense">0원</strong>
-                </div>
-
-                <div class="summary-box">
-                    <p>잔액</p>
-                    <strong id="balance">0원</strong>
-                </div>
-
-            </div>
-
-            <!-- 내역 건수 표시 -->
-            <div class="record-summary">
-
-                내역 <span id="recordCount">0</span>건 -
-
-                <span class="income">
-                    수입 <span id="incomeCount">0</span>건,
-                </span>
-
-                <span class="expense">
-                    지출 <span id="expenseCount">0</span>건
-                </span>
-
-            </div>
-
-        </section>
-
-        <!-- 하단: 가계부 통계 -->
-        <section class="card chart-section">
-
-            <h2>📊 가계부 통계</h2>
-
-            <div class="chart-grid">
-
-                <!-- 수입 및 지출 비교 -->
-                <div class="chart-box">
-
-                    <h2>수입 · 지출 비교</h2>
-
-                    <div id="mainChart"></div>
-                    <div id="mainLegend"></div>
-
-                    <p id="expenseRate"></p>
+                    <!-- 전체 지우기 버튼 추가 -->
+                    <button type="button"
+                            id="deleteAll"
+                            class="danger">
+                        전체 지우기
+                    </button>
 
                 </div>
 
-                <!-- 수입 상세 -->
-                <div class="chart-box">
+                <!-- 내역 테이블 -->
+                <div class="table-wrap">
 
-                    <h2 class="income">수입 상세</h2>
+                    <table>
 
-                    <div id="incomeChart"></div>
-                    <div id="incomeDetails"></div>
+                        <thead>
+                            <tr>
+                                <th>선택</th>
+                                <th>날짜</th>
+                                <th>구분</th>
+                                <th>카테고리</th>
+                                <th>내용</th>
+                                <th>금액</th>
+                                <th>관리</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="recordList"></tbody>
+
+                    </table>
+
+                    <p id="emptyMessage">
+                        아직 내역이 없어요.
+                    </p>
 
                 </div>
 
-                <!-- 지출 상세 -->
-                <div class="chart-box">
+                <!-- 잔액 부족 경고 -->
+                <div id="balanceWarning"
+                     role="alert"
+                     hidden>
 
-                    <h2 class="expense">지출 상세</h2>
-
-                    <div id="expenseChart"></div>
-                    <div id="expenseDetails"></div>
+                    ⚠️ 지출이 수입보다 많아요
 
                 </div>
 
-            </div>
+                <!-- 총수입, 총지출, 잔액 -->
+                <div class="summary">
 
-        </section>
+                    <div class="summary-box">
+                        <p>총수입</p>
+                        <strong id="totalIncome"
+                                class="income">
+                            0원
+                        </strong>
+                    </div>
 
-    </main>
+                    <div class="summary-box">
+                        <p>총지출</p>
+                        <strong id="totalExpense"
+                                class="expense">
+                            0원
+                        </strong>
+                    </div>
+
+                    <div class="summary-box">
+                        <p>잔액</p>
+                        <strong id="balance">
+                            0원
+                        </strong>
+                    </div>
+
+                </div>
+
+                <!-- 내역 건수 -->
+                <div class="record-summary">
+
+                    내역 <span id="recordCount">0</span>건 -
+
+                    <span class="income">
+                        수입 <span id="incomeCount">0</span>건,
+                    </span>
+
+                    <span class="expense">
+                        지출 <span id="expenseCount">0</span>건
+                    </span>
+
+                </div>
+
+            </section>
+
+            <!-- 가계부 통계 -->
+            <section class="card chart-section">
+
+                <h2>📊 가계부 통계</h2>
+
+                <div class="chart-grid">
+
+                    <div class="chart-box">
+
+                        <h2>수입 · 지출 비교</h2>
+
+                        <div id="mainChart"></div>
+
+                        <div id="mainLegend"></div>
+
+                        <p id="expenseRate"></p>
+
+                    </div>
+
+                    <div class="chart-box">
+
+                        <h2 class="income">수입 상세</h2>
+
+                        <div id="incomeChart"></div>
+
+                        <div id="incomeDetails"></div>
+
+                    </div>
+
+                    <div class="chart-box">
+
+                        <h2 class="expense">지출 상세</h2>
+
+                        <div id="expenseChart"></div>
+
+                        <div id="expenseDetails"></div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
 
 </body>
 </html>

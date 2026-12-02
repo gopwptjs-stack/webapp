@@ -1,5 +1,476 @@
 // ========================================
-// 1. HTML 요소 가져오기
+// 1. Supabase 연결 설정
+// ========================================
+
+const SUPABASE_UR = "https://hturngvlydymdwcowidd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_5uYVQjRN2zYahoSOvgRsPg_jRJs2khm";
+
+let db = null;
+
+try {
+    db = window.supabase.createClient(
+        SUPABASE_UR,
+        SUPABASE_KEY,
+        {
+            auth: {
+                persistSession: true,
+                autoRefreshToken: true,
+                detectSessionInUrl: true
+            }
+        }
+    );
+} catch (error) {
+    console.error("Supabase 연결 설정 오류", error);
+}
+
+
+// ========================================
+// 2. 로그인 관련 HTML 요소
+// ========================================
+
+const authScreen = document.getElementById("authScreen");
+const appScreen = document.getElementById("appScreen");
+const authForm = document.getElementById("authForm");
+const authTitle = document.getElementById("authTitle");
+const authButton = document.getElementById("authButton");
+const switchAuth = document.getElementById("switchAuth");
+
+const emailInput = document.getElementById("email");
+const passwordInput = document.getElementById("password");
+const authMessage = document.getElementById("authMessage");
+
+const userEmail = document.getElementById("userEmail");
+const logoutButton = document.getElementById("logoutButton");
+
+let isSignUp = false;
+let currentUser = null;
+
+
+// ========================================
+// 3. 인증 메시지 표시
+// ========================================
+
+function showAuthMessage(message, isError = false) {
+
+    authMessage.textContent = message;
+
+    authMessage.className = isError
+        ? "auth-error"
+        : "auth-success";
+}
+
+
+// ========================================
+// 4. 로그인 및 회원가입 화면 전환
+// ========================================
+
+switchAuth.addEventListener("click", function() {
+
+    isSignUp = !isSignUp;
+
+    if (isSignUp) {
+
+        authTitle.textContent = "회원가입";
+        authButton.textContent = "회원가입";
+        switchAuth.textContent = "로그인 화면으로 돌아가기";
+        passwordInput.autocomplete = "new-password";
+
+    } else {
+
+        authTitle.textContent = "로그인";
+        authButton.textContent = "로그인";
+        switchAuth.textContent = "회원가입";
+        passwordInput.autocomplete = "current-password";
+
+    }
+
+    passwordInput.value = "";
+
+    showAuthMessage("");
+
+});
+
+
+// ========================================
+// 5. 로그인 상태에 따른 화면 변경
+// ========================================
+
+function updateAuthScreen(session) {
+
+    const previousUserId = currentUser?.id;
+
+    currentUser = session ? session.user : null;
+
+    // 로그인한 상태
+    if (currentUser) {
+
+        authScreen.hidden = true;
+        appScreen.hidden = false;
+
+        userEmail.textContent = currentUser.email || "";
+
+        passwordInput.value = "";
+
+        showAuthMessage("");
+
+        // 로그인한 사용자가 변경되었을 때
+        if (previousUserId !== currentUser.id) {
+
+            authVersion++;
+
+            // 로딩 상태 설정
+            loadingRecords = true;
+            loadFailed = false;
+
+            // 이전 사용자의 화면 내역 비우기
+            records = [];
+
+            selectedIds.clear();
+
+            resetForm(false);
+
+            setupDateFilters();
+
+            renderRecords();
+
+            // 로그인한 사용자의 내역 불러오기
+            const userId = currentUser.id;
+            const version = ++loadVersion;
+
+            setTimeout(function() {
+
+                if (
+                    currentUser?.id === userId &&
+                    loadVersion === version
+                ) {
+                    loadRecords();
+                }
+
+            }, 0);
+
+        }
+
+    } else {
+
+        // 로그인하지 않은 상태
+        authScreen.hidden = false;
+        appScreen.hidden = true;
+
+        userEmail.textContent = "";
+        passwordInput.value = "";
+
+        // 진행 중인 조회 무효화
+        loadVersion++;
+        authVersion++;
+
+        loadingRecords = false;
+        loadFailed = false;
+
+        // 로그아웃 시 화면 내역 비우기
+        records = [];
+
+        selectedIds.clear();
+
+        resetForm(false);
+
+        setupDateFilters();
+
+        renderRecords();
+
+    }
+
+}
+
+
+// ========================================
+// 6. 인증 오류 메시지 한국어 변환
+// ========================================
+
+function getAuthErrorMessage(error) {
+
+    const message = error.message || "";
+
+    if (
+        error.code === "invalid_credentials" ||
+        message.includes("Invalid login credentials")
+    ) {
+        return "이메일 또는 비밀번호가 올바르지 않습니다.";
+    }
+
+    if (
+        error.code === "email_not_confirmed" ||
+        message.includes("Email not confirmed")
+    ) {
+        return "이메일 인증을 먼저 완료해주세요.";
+    }
+
+    if (
+        error.code === "user_already_exists" ||
+        message.includes("User already registered")
+    ) {
+        return "이미 가입된 이메일입니다.";
+    }
+
+    if (
+        error.code === "weak_password" ||
+        message.includes("Password should be")
+    ) {
+        return "비밀번호 보안 조건을 확인해주세요.";
+    }
+
+    if (error.status === 429) {
+        return "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.";
+    }
+
+    if (
+        message.includes("Failed to fetch") ||
+        message.includes("fetch")
+    ) {
+        return "인터넷 연결과 Supabase 설정을 확인해주세요.";
+    }
+
+    return message || "인증 처리 중 오류가 발생했습니다.";
+
+}
+
+
+// ========================================
+// 7. 이메일 회원가입 및 로그인
+// ========================================
+
+authForm.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    if (!db) {
+
+        showAuthMessage(
+            "Supabase 연결 정보를 확인해주세요.",
+            true
+        );
+
+        return;
+
+    }
+
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+    const signingUp = isSignUp;
+
+    if (!email || !password) {
+
+        showAuthMessage(
+            "이메일과 비밀번호를 입력해주세요.",
+            true
+        );
+
+        return;
+
+    }
+
+    if (signingUp && password.length < 6) {
+
+        showAuthMessage(
+            "비밀번호는 6자리 이상 입력해주세요.",
+            true
+        );
+
+        return;
+
+    }
+
+    authButton.disabled = true;
+    switchAuth.disabled = true;
+    authButton.textContent = "처리 중...";
+
+    showAuthMessage("");
+
+    try {
+
+        if (signingUp) {
+
+            // 이메일 회원가입
+            const { data, error } = await db.auth.signUp({
+
+                email: email,
+                password: password
+
+            });
+
+            if (error) {
+                throw error;
+            }
+
+            if (data.session) {
+
+                updateAuthScreen(data.session);
+
+            } else {
+
+                isSignUp = false;
+
+                authTitle.textContent = "로그인";
+                switchAuth.textContent = "회원가입";
+
+                passwordInput.autocomplete =
+                    "current-password";
+
+                passwordInput.value = "";
+
+                showAuthMessage(
+                    "가입 요청이 완료되었습니다. " +
+                    "이메일 인증 메일을 확인해주세요."
+                );
+
+            }
+
+        } else {
+
+            // 이메일 로그인
+            const { data, error } =
+                await db.auth.signInWithPassword({
+
+                    email: email,
+                    password: password
+
+                });
+
+            if (error) {
+                throw error;
+            }
+
+            updateAuthScreen(data.session);
+
+        }
+
+    } catch (error) {
+
+        showAuthMessage(
+            getAuthErrorMessage(error),
+            true
+        );
+
+        alert(getAuthErrorMessage(error));
+
+        console.error("인증 오류", error);
+
+    } finally {
+
+        authButton.disabled = false;
+        switchAuth.disabled = false;
+
+        authButton.textContent =
+            isSignUp ? "회원가입" : "로그인";
+
+    }
+
+});
+
+
+// ========================================
+// 8. 로그아웃
+// ========================================
+
+logoutButton.addEventListener("click", async function() {
+
+    if (!db) {
+        return;
+    }
+
+    logoutButton.disabled = true;
+    logoutButton.textContent = "로그아웃 중...";
+
+    try {
+
+        const { error } = await db.auth.signOut({
+            scope: "local"
+        });
+
+        if (error) {
+            throw error;
+        }
+
+        isSignUp = false;
+
+        authTitle.textContent = "로그인";
+        authButton.textContent = "로그인";
+        switchAuth.textContent = "회원가입";
+
+        passwordInput.autocomplete = "current-password";
+
+        authForm.reset();
+
+        updateAuthScreen(null);
+
+        showAuthMessage("로그아웃되었습니다.");
+
+    } catch (error) {
+
+        alert("로그아웃 실패: " + error.message);
+
+    } finally {
+
+        logoutButton.disabled = false;
+        logoutButton.textContent = "로그아웃";
+
+    }
+
+});
+
+
+// ========================================
+// 9. 로그인 상태 유지
+// ========================================
+
+async function initializeAuth() {
+
+    if (!db) {
+
+        updateAuthScreen(null);
+
+        showAuthMessage(
+            "Supabase URL과 Publishable Key를 확인해주세요.",
+            true
+        );
+
+        return;
+
+    }
+
+    // 로그인 및 로그아웃 상태 감지
+    db.auth.onAuthStateChange(function(event, session) {
+
+        updateAuthScreen(session);
+
+    });
+
+    try {
+
+        // 기존 로그인 세션 불러오기
+        const { data, error } = await db.auth.getSession();
+
+        if (error) {
+            throw error;
+        }
+
+        updateAuthScreen(data.session);
+
+    } catch (error) {
+
+        updateAuthScreen(null);
+
+        showAuthMessage(
+            getAuthErrorMessage(error),
+            true
+        );
+
+    }
+
+}
+
+
+// ========================================
+// 10. 가계부 HTML 요소 가져오기
 // ========================================
 
 const moneyForm = document.getElementById("moneyForm");
@@ -15,26 +486,21 @@ const cancelButton = document.getElementById("cancelButton");
 const recordList = document.getElementById("recordList");
 const emptyMessage = document.getElementById("emptyMessage");
 
-// 내역 건수
 const recordCount = document.getElementById("recordCount");
 const incomeCount = document.getElementById("incomeCount");
 const expenseCount = document.getElementById("expenseCount");
 
-// 년, 월, 일 조회
 const yearFilter = document.getElementById("yearFilter");
 const monthFilter = document.getElementById("monthFilter");
 const dayFilter = document.getElementById("dayFilter");
 const resetFilter = document.getElementById("resetFilter");
 
-// 총수입, 총지출, 잔액
 const totalIncome = document.getElementById("totalIncome");
 const totalExpense = document.getElementById("totalExpense");
 const balance = document.getElementById("balance");
 
-// 잔액 부족 경고
 const balanceWarning = document.getElementById("balanceWarning");
 
-// 도넛 차트
 const mainChart = document.getElementById("mainChart");
 const mainLegend = document.getElementById("mainLegend");
 
@@ -45,14 +511,13 @@ const incomeDetails = document.getElementById("incomeDetails");
 const expenseDetails = document.getElementById("expenseDetails");
 const expenseRate = document.getElementById("expenseRate");
 
-// 내역 관리 버튼
 const selectAll = document.getElementById("selectAll");
 const deselectAll = document.getElementById("deselectAll");
 const deleteSelected = document.getElementById("deleteSelected");
 
 
 // ========================================
-// 2. 카테고리 및 차트 색상 설정
+// 11. 카테고리 및 차트 색상
 // ========================================
 
 const categories = {
@@ -109,66 +574,167 @@ const categories = {
 
 
 // ========================================
-// 3. 저장된 내역 불러오기
+// 12. Supabase 내역 조회
 // ========================================
 
-const STORAGE_KEY = "moneyLogRecords";
-
+// 서버에서 불러온 가계부 내역
 let records = [];
-
-try {
-
-    const savedRecords = JSON.parse(
-        localStorage.getItem(STORAGE_KEY)
-    );
-
-    if (Array.isArray(savedRecords)) {
-
-        records = savedRecords.filter(function(record) {
-
-            return record &&
-                typeof record.date === "string" &&
-                typeof record.description === "string" &&
-                typeof record.category === "string" &&
-                ["income", "expense"].includes(record.type) &&
-                Number.isSafeInteger(record.amount) &&
-                record.amount > 0;
-
-        });
-
-    }
-
-} catch (error) {
-
-    console.error("내역 불러오기 실패", error);
-
-}
 
 // 현재 수정 중인 내역
 let editingId = null;
 
-// 선택된 내역 저장
+// 선택한 내역
 const selectedIds = new Set();
 
+// 조회 및 로그인 상태 확인 변수
+let loadVersion = 0;
+let authVersion = 0;
 
-// ========================================
-// 4. 내역 자동 저장
-// ========================================
+// 저장 진행 상태
+let addingRecord = false;
 
-function saveRecords() {
+// 내역 불러오기 상태 (추가)
+let loadingRecords = false;
+
+// 조회 실패 상태 (추가)
+let loadFailed = false;
+
+
+// 로그인한 사용자 본인의 내역 조회
+async function loadRecords() {
+
+    if (!db || !currentUser) {
+        return;
+    }
+
+    const userId = currentUser.id;
+    const version = ++loadVersion;
+
+    // 내역 불러오기 시작 (추가)
+    loadingRecords = true;
+    loadFailed = false;
+
+    // 불러오는 중 메시지 표시
+    renderRecords();
 
     try {
 
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(records)
-        );
+        const allRows = [];
+        const pageSize = 500;
+
+        let offset = 0;
+
+        // 여러 페이지의 내역 불러오기
+        while (true) {
+
+            const { data, error } = await db
+                .from("transactions")
+                .select(
+                    "id,user_id,date,type,category,description,amount,created_at"
+                )
+                .eq("user_id", userId)
+                .order("date", { ascending: false })
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(offset, offset + pageSize - 1);
+
+            // 로그아웃 또는 사용자 변경 확인
+            if (
+                version !== loadVersion ||
+                currentUser?.id !== userId
+            ) {
+                return;
+            }
+
+            if (error) {
+                throw error;
+            }
+
+            const rows = data || [];
+
+            allRows.push(...rows);
+
+            if (rows.length === 0) {
+                break;
+            }
+
+            offset += rows.length;
+
+        }
+
+        // Supabase 데이터를 기존 화면 형식으로 변환
+        records = allRows.map(function(row) {
+
+            return {
+
+                id: row.id,
+
+                date: row.date,
+
+                type: row.type,
+
+                category: row.category,
+
+                description: row.description,
+
+                amount: Number(row.amount),
+
+                createdAt: Date.parse(row.created_at) || 0
+
+            };
+
+        });
+
+        // 기존 날짜 조회 조건 저장
+        const year = yearFilter.value;
+        const month = monthFilter.value;
+        const day = dayFilter.value;
+
+        // 날짜 선택 목록 갱신
+        setupDateFilters();
+
+        // 기존 날짜 조회 조건 복원
+        yearFilter.value = year;
+        monthFilter.value = month;
+
+        updateDayOptions();
+
+        dayFilter.value = day;
+
+        selectedIds.clear();
+
+        // 내역 목록과 차트는 finally에서 업데이트
 
     } catch (error) {
 
-        alert("자동 저장에 실패했습니다.");
+        if (
+            version !== loadVersion ||
+            currentUser?.id !== userId
+        ) {
+            return;
+        }
+
+        // 조회 실패 상태 설정
+        loadFailed = true;
+
+        alert("내역 조회 실패: " + error.message);
 
         console.error(error);
+
+    } finally {
+
+        // 최신 조회만 로딩 상태 해제
+        if (
+            version === loadVersion &&
+            currentUser?.id === userId
+        ) {
+
+            loadingRecords = false;
+
+            // 로딩 메시지 제거 및 목록 업데이트
+            renderRecords();
+
+        }
 
     }
 
@@ -176,7 +742,22 @@ function saveRecords() {
 
 
 // ========================================
-// 5. 오늘 날짜 가져오기
+// 13. 기존 수정용 함수
+// ========================================
+
+// 수정은 아직 Supabase에 연결하지 않음
+// 기존 LocalStorage 데이터는 변경하지 않음
+
+function saveRecords() {
+
+    // Supabase 수정 연동 전까지
+    // 서버에 저장하지 않음
+
+}
+
+
+// ========================================
+// 14. 오늘 날짜 가져오기
 // ========================================
 
 function getToday() {
@@ -199,7 +780,7 @@ function getToday() {
 
 
 // ========================================
-// 6. 날짜 표시 형식
+// 15. 날짜 표시 형식
 // ========================================
 
 function formatDate(date) {
@@ -212,7 +793,7 @@ function formatDate(date) {
 
 
 // ========================================
-// 7. 금액 표시 형식
+// 16. 금액 표시 형식
 // ========================================
 
 function formatMoney(amount) {
@@ -223,7 +804,7 @@ function formatMoney(amount) {
 
 
 // ========================================
-// 8. 카테고리 자동 변경
+// 17. 카테고리 자동 변경
 // ========================================
 
 function updateCategories() {
@@ -251,7 +832,7 @@ typeInput.addEventListener("change", updateCategories);
 
 
 // ========================================
-// 9. 년, 월, 일 선택 목록 생성
+// 18. 년, 월, 일 선택 목록 생성
 // ========================================
 
 function setupDateFilters() {
@@ -268,7 +849,6 @@ function setupDateFilters() {
 
     const years = new Set();
 
-    // 선택 가능한 년도 만들기
     for (
         let year = currentYear + 1;
         year >= currentYear - 20;
@@ -279,12 +859,10 @@ function setupDateFilters() {
 
     }
 
-    // 기존 저장 내역의 년도도 추가
+    // 기존 내역에 포함된 년도 추가
     records.forEach(function(record) {
 
-        const year = Number(
-            record.date.split("-")[0]
-        );
+        const year = Number(record.date.split("-")[0]);
 
         if (Number.isInteger(year) && year > 0) {
 
@@ -316,7 +894,6 @@ function setupDateFilters() {
 
     }
 
-    // 처음 실행 시 현재 년도와 월 선택
     yearFilter.value = currentYear;
 
     monthFilter.value = now.getMonth() + 1;
@@ -327,7 +904,7 @@ function setupDateFilters() {
 
 
 // ========================================
-// 10. 월별 일수 자동 계산
+// 19. 월별 일수 자동 계산
 // ========================================
 
 function updateDayOptions() {
@@ -343,7 +920,6 @@ function updateDayOptions() {
 
     let lastDay = 31;
 
-    // 선택한 월의 마지막 날짜 계산
     if (month) {
 
         const calendar = new Date();
@@ -354,7 +930,6 @@ function updateDayOptions() {
 
     }
 
-    // 1일부터 마지막 날짜까지 추가
     for (let day = 1; day <= lastDay; day++) {
 
         dayFilter.add(
@@ -363,7 +938,6 @@ function updateDayOptions() {
 
     }
 
-    // 기존 선택 날짜가 유효하면 유지
     dayFilter.value =
         Number(previousDay) <= lastDay
             ? previousDay
@@ -373,7 +947,7 @@ function updateDayOptions() {
 
 
 // ========================================
-// 11. 내역 추가 후 조회 날짜 설정
+// 20. 내역 추가 후 조회 날짜 설정
 // ========================================
 
 function setFilterDate(date) {
@@ -388,7 +962,6 @@ function setFilterDate(date) {
 
     });
 
-    // 선택 목록에 없는 년도 추가
     if (!yearExists) {
 
         yearFilter.add(
@@ -409,7 +982,7 @@ function setFilterDate(date) {
 
 
 // ========================================
-// 12. 년, 월, 일별 내역 조회
+// 21. 년, 월, 일별 내역 조회
 // ========================================
 
 function getFilteredRecords() {
@@ -443,7 +1016,7 @@ function getFilteredRecords() {
 
 
 // ========================================
-// 13. 날짜 조회 이벤트
+// 22. 날짜 조회 이벤트
 // ========================================
 
 // 년도 변경
@@ -457,6 +1030,7 @@ yearFilter.addEventListener("change", function() {
 
 });
 
+
 // 월 변경
 monthFilter.addEventListener("change", function() {
 
@@ -468,6 +1042,7 @@ monthFilter.addEventListener("change", function() {
 
 });
 
+
 // 일 변경
 dayFilter.addEventListener("change", function() {
 
@@ -476,6 +1051,7 @@ dayFilter.addEventListener("change", function() {
     renderRecords();
 
 });
+
 
 // 전체 기간 조회
 resetFilter.addEventListener("click", function() {
@@ -496,12 +1072,26 @@ resetFilter.addEventListener("click", function() {
 
 
 // ========================================
-// 14. 내역 추가 및 수정
+// 23. 내역 추가 및 수정 (수정)
 // ========================================
 
-moneyForm.addEventListener("submit", function(event) {
+moneyForm.addEventListener("submit", async function(event) {
 
     event.preventDefault();
+
+    // 저장 중에는 중복 실행 방지
+    if (addingRecord) {
+        return;
+    }
+
+    // 로그인 상태 확인
+    if (!currentUser) {
+
+        alert("로그인이 필요합니다.");
+
+        return;
+
+    }
 
     const date = dateInput.value;
 
@@ -509,7 +1099,10 @@ moneyForm.addEventListener("submit", function(event) {
 
     const category = categoryInput.value;
 
-    const description = descriptionInput.value.trim();
+    // memo 내용을 description 컬럼에 저장
+    const memo = descriptionInput.value.trim();
+
+    const description = memo;
 
     const amount = Number(amountInput.value);
 
@@ -562,51 +1155,123 @@ moneyForm.addEventListener("submit", function(event) {
 
         }
 
-    } else {
+        // 기존 수정 기능은 화면에서만 유지
+        setFilterDate(date);
 
-        // 새로운 내역 생성
-        const newRecord = {
+        selectedIds.clear();
 
-            id: Date.now().toString(36) +
-                Math.random().toString(36).slice(2),
+        saveRecords();
 
-            date: date,
+        resetForm();
 
-            type: type,
+        renderRecords();
 
-            category: category,
-
-            description: description,
-
-            amount: amount,
-
-            createdAt: Date.now()
-
-        };
-
-        records.push(newRecord);
+        return;
 
     }
 
-    // 추가한 날짜로 조회 조건 변경
-    setFilterDate(date);
+    // 중복 추가 방지
+    if (addingRecord) {
+        return;
+    }
 
-    selectedIds.clear();
+    // Supabase integer 컬럼 최대 금액 확인
+    if (amount > 2147483647) {
 
-    saveRecords();
+        alert("금액은 2,147,483,647원 이하여야 합니다.");
 
-    resetForm();
+        amountInput.focus();
 
-    renderRecords();
+        return;
+
+    }
+
+    const userId = currentUser.id;
+    const sessionVersion = authVersion;
+
+    // 저장 시작
+    addingRecord = true;
+
+    // 추가 버튼 잠금 (추가)
+    addButton.disabled = true;
+
+    // 버튼 글자 변경 (추가)
+    addButton.textContent = "저장 중...";
+
+    try {
+
+        // Supabase transactions 테이블에 내역 추가
+        const { error } = await db
+            .from("transactions")
+            .insert({
+
+                user_id: userId,
+
+                date: date,
+
+                type: type,
+
+                category: category,
+
+                description: memo,
+
+                amount: amount
+
+            });
+
+        // 오류 발생 시 처리
+        if (error) {
+            throw error;
+        }
+
+        // 내역 추가 도중 로그인 상태가 변경되었는지 확인
+        if (
+            currentUser?.id !== userId ||
+            sessionVersion !== authVersion
+        ) {
+            return;
+        }
+
+        // 추가한 날짜로 조회 조건 변경
+        setFilterDate(date);
+
+        selectedIds.clear();
+
+        // 입력창 초기화
+        resetForm();
+
+        // Supabase에서 내역 다시 불러오기
+        await loadRecords();
+
+    } catch (error) {
+
+        // 저장 실패 시 오류 알림
+        alert("내역 추가 실패: " + error.message);
+
+        console.error(error);
+
+    } finally {
+
+        // 저장 성공 또는 실패 후 상태 초기화
+        addingRecord = false;
+
+        // 추가 버튼 잠금 해제 (추가)
+        addButton.disabled = false;
+
+        // 버튼 글자를 원래대로 변경 (추가)
+        addButton.textContent =
+            editingId === null ? "추가" : "수정 완료";
+
+    }
 
 });
 
 
 // ========================================
-// 15. 입력창 초기화
+// 24. 입력창 초기화
 // ========================================
 
-function resetForm() {
+function resetForm(shouldFocus = true) {
 
     editingId = null;
 
@@ -614,19 +1279,29 @@ function resetForm() {
 
     amountInput.value = "";
 
-    addButton.textContent = "추가";
+    // 저장 중이면 버튼 글자 유지 (수정)
+    addButton.textContent =
+        addingRecord ? "저장 중..." : "추가";
 
     cancelButton.hidden = true;
 
-    descriptionInput.focus();
+    if (shouldFocus) {
+
+        descriptionInput.focus();
+
+    }
 
 }
 
-cancelButton.addEventListener("click", resetForm);
+cancelButton.addEventListener("click", function() {
+
+    resetForm();
+
+});
 
 
 // ========================================
-// 16. 테이블 셀 생성
+// 25. 테이블 셀 생성
 // ========================================
 
 function createCell(text, className = "") {
@@ -643,7 +1318,7 @@ function createCell(text, className = "") {
 
 
 // ========================================
-// 17. 내역 목록 화면 표시
+// 26. 내역 목록 화면 표시
 // ========================================
 
 function renderRecords() {
@@ -679,13 +1354,29 @@ function renderRecords() {
 
         }).length;
 
-    // 내역이 없는 경우
-    emptyMessage.hidden =
-        filteredRecords.length !== 0;
 
-    emptyMessage.textContent = records.length === 0
-        ? "아직 내역이 없어요."
-        : "해당 기간의 내역이 없어요.";
+    // ========================================
+    // 불러오는 중 및 빈 목록 메시지 (수정)
+    // ========================================
+
+    // 로딩 메시지와 빈 목록 메시지는 같은 영역 사용
+    emptyMessage.hidden =
+        !loadingRecords && filteredRecords.length !== 0;
+
+    emptyMessage.textContent = loadingRecords
+
+        ? "⏳ 불러오는 중..."
+
+        : loadFailed
+
+            ? "내역을 불러오지 못했어요."
+
+            : records.length === 0
+
+                ? "아직 내역이 없어요."
+
+                : "해당 기간의 내역이 없어요.";
+
 
     // 내역 목록 생성
     filteredRecords.forEach(function(record) {
@@ -732,7 +1423,7 @@ function renderRecords() {
             )
         );
 
-        // 수입 및 지출 표시
+        // 수입 및 지출 구분
         tr.appendChild(
             createCell(
                 record.type === "income"
@@ -829,7 +1520,7 @@ function renderRecords() {
 
 
 // ========================================
-// 18. 총수입, 총지출, 잔액 계산
+// 27. 총수입, 총지출, 잔액 계산
 // ========================================
 
 function updateSummary(filteredRecords) {
@@ -864,7 +1555,7 @@ function updateSummary(filteredRecords) {
     // 잔액 표시
     balance.textContent = formatMoney(remaining);
 
-    // 잔액 색상 변경
+    // 잔액에 따른 색상 변경
     balance.className =
         remaining >= 0 ? "positive" : "negative";
 
@@ -896,7 +1587,7 @@ function updateSummary(filteredRecords) {
 
 
 // ========================================
-// 19. 전체 수입 및 지출 비교 차트
+// 28. 수입 및 지출 비교 차트
 // ========================================
 
 function updateMainChart(income, expense) {
@@ -950,7 +1641,7 @@ function updateMainChart(income, expense) {
 
 
 // ========================================
-// 20. 카테고리별 상세 차트
+// 29. 카테고리별 상세 차트
 // ========================================
 
 function updateDetailChart(
@@ -973,7 +1664,6 @@ function updateDetailChart(
 
         let categoryTotal = 0;
 
-        // 카테고리별 금액 계산
         filteredRecords.forEach(function(record) {
 
             const recordCategory = categoryNames.includes(
@@ -1016,7 +1706,7 @@ function updateDetailChart(
 
 
 // ========================================
-// 21. 공통 도넛 차트 생성
+// 30. 공통 도넛 차트 생성
 // ========================================
 
 function createDonutChart(
@@ -1032,14 +1722,12 @@ function createDonutChart(
 
     legendContainer.innerHTML = "";
 
-    // 전체 금액 계산
     const total = data.reduce(function(sum, item) {
 
         return sum + item.amount;
 
     }, 0);
 
-    // 금액이 있는 카테고리만 가져오기
     const activeData = data.filter(function(item) {
 
         return item.amount > 0;
@@ -1062,12 +1750,10 @@ function createDonutChart(
 
     } else if (activeData.length === 1) {
 
-        // 카테고리가 한 개인 경우
         donut.style.background = activeData[0].color;
 
     } else {
 
-        // 카테고리가 여러 개인 경우
         activeData.forEach(function(item, index) {
 
             const percent = item.amount / total * 100;
@@ -1078,7 +1764,7 @@ function createDonutChart(
                 ? 100
                 : Math.min(start + percent, 100);
 
-            // 흰색 구분선 크기 설정
+            // 흰색 구분선 크기
             const gap = Math.min(
                 0.35,
                 (end - start) * 0.08
@@ -1086,12 +1772,12 @@ function createDonutChart(
 
             const colorEnd = end - gap;
 
-            // 카테고리 색상 추가
+            // 카테고리 색상
             segments.push(
                 `${item.color} ${start}% ${colorEnd}%`
             );
 
-            // 흰색 구분선 추가
+            // 흰색 구분선
             segments.push(
                 `#ffffff ${colorEnd}% ${end}%`
             );
@@ -1128,7 +1814,7 @@ function createDonutChart(
 
     chartContainer.appendChild(donut);
 
-    // 카테고리별 금액 및 비율
+    // 카테고리별 금액 및 비율 표시
     data.forEach(function(item) {
 
         const percent = total > 0
@@ -1149,7 +1835,7 @@ function createDonutChart(
 
 
 // ========================================
-// 22. 차트 상세 목록 생성
+// 31. 차트 상세 목록 생성
 // ========================================
 
 function createChartLegend(
@@ -1164,7 +1850,7 @@ function createChartLegend(
 
     row.className = "chart-legend";
 
-    // 색상 표시
+    // 카테고리 색상 표시
     const colorBox = document.createElement("span");
 
     colorBox.className = "legend-color";
@@ -1196,10 +1882,21 @@ function createChartLegend(
 
 
 // ========================================
-// 23. 내역 수정
+// 32. 내역 수정
 // ========================================
 
 function editRecord(id) {
+
+    // 저장 중에는 수정 시작 방지
+    if (addingRecord) {
+        return;
+    }
+
+    if (!currentUser) {
+
+        return;
+
+    }
 
     const record = records.find(function(item) {
 
@@ -1233,7 +1930,8 @@ function editRecord(id) {
 
     amountInput.value = record.amount;
 
-    addButton.textContent = "수정 완료";
+    addButton.textContent =
+        addingRecord ? "저장 중..." : "수정 완료";
 
     cancelButton.hidden = false;
 
@@ -1251,40 +1949,115 @@ function editRecord(id) {
 
 
 // ========================================
-// 24. 개별 내역 삭제
+// 33. Supabase 내역 삭제
 // ========================================
 
-function deleteRecord(id) {
+// 삭제 요청 중복 방지
+let deletingRecords = false;
+
+
+// 개별, 선택, 전체 삭제 공통 처리
+async function deleteFromSupabase(ids = null) {
+
+    // 로그인 및 삭제 진행 상태 확인
+    if (!db || !currentUser || deletingRecords) {
+        return;
+    }
+
+    const userId = currentUser.id;
+
+    const sessionVersion = authVersion;
+
+    deletingRecords = true;
+
+    try {
+
+        // 로그인한 사용자의 내역만 삭제
+        let query = db
+            .from("transactions")
+            .delete()
+            .eq("user_id", userId);
+
+        // 개별 또는 선택 삭제일 때 ID 조건 추가
+        if (ids !== null) {
+
+            if (ids.length === 0) {
+                return;
+            }
+
+            query = ids.length === 1
+                ? query.eq("id", ids[0])
+                : query.in("id", ids);
+
+        }
+
+        // Supabase 삭제 실행
+        const { error } = await query;
+
+        if (error) {
+            throw error;
+        }
+
+        // 삭제 도중 로그인 사용자가 변경되었는지 확인
+        if (
+            currentUser?.id !== userId ||
+            sessionVersion !== authVersion
+        ) {
+            return;
+        }
+
+        // 수정 중인 내역이 삭제된 경우 입력창 초기화
+        if (ids === null || ids.includes(editingId)) {
+
+            resetForm(false);
+
+        }
+
+        selectedIds.clear();
+
+        // 삭제 후 내역 다시 불러오기
+        await loadRecords();
+
+    } catch (error) {
+
+        if (
+            currentUser?.id === userId &&
+            sessionVersion === authVersion
+        ) {
+
+            alert("내역 삭제 실패: " + error.message);
+
+        }
+
+        console.error(error);
+
+    } finally {
+
+        deletingRecords = false;
+
+    }
+
+}
+
+
+// 개별 내역 삭제
+async function deleteRecord(id) {
+
+    if (!currentUser || deletingRecords) {
+        return;
+    }
 
     if (!confirm("해당 내역을 삭제하시겠습니까?")) {
-
         return;
-
     }
 
-    records = records.filter(function(record) {
-
-        return record.id !== id;
-
-    });
-
-    selectedIds.delete(id);
-
-    if (editingId === id) {
-
-        resetForm();
-
-    }
-
-    saveRecords();
-
-    renderRecords();
+    await deleteFromSupabase([id]);
 
 }
 
 
 // ========================================
-// 25. 전체 선택
+// 34. 전체 선택
 // ========================================
 
 selectAll.addEventListener("click", function() {
@@ -1301,7 +2074,7 @@ selectAll.addEventListener("click", function() {
 
 
 // ========================================
-// 26. 전체 선택 해제
+// 35. 전체 선택 해제
 // ========================================
 
 deselectAll.addEventListener("click", function() {
@@ -1314,12 +2087,16 @@ deselectAll.addEventListener("click", function() {
 
 
 // ========================================
-// 27. 선택한 내역 삭제
+// 36. 선택한 내역 삭제
 // ========================================
 
-deleteSelected.addEventListener("click", function() {
+deleteSelected.addEventListener("click", async function() {
 
-    // 선택된 내역이 없는 경우
+    if (!currentUser || deletingRecords) {
+        return;
+    }
+
+    // 선택한 내역이 없는 경우
     if (selectedIds.size === 0) {
 
         alert("삭제할 내역을 선택해주세요.");
@@ -1328,37 +2105,41 @@ deleteSelected.addEventListener("click", function() {
 
     }
 
-    // 삭제 확인
     if (!confirm("선택한 내역을 삭제하시겠습니까?")) {
-
         return;
-
     }
 
-    // 선택한 내역 삭제
-    records = records.filter(function(record) {
-
-        return !selectedIds.has(record.id);
-
-    });
-
-    if (selectedIds.has(editingId)) {
-
-        resetForm();
-
-    }
-
-    selectedIds.clear();
-
-    saveRecords();
-
-    renderRecords();
+    await deleteFromSupabase([...selectedIds]);
 
 });
 
 
 // ========================================
-// 28. 프로그램 처음 실행
+// 전체 기간의 로그인 사용자 내역 삭제
+// ========================================
+
+const deleteAll = document.getElementById("deleteAll");
+
+deleteAll.addEventListener("click", async function() {
+
+    if (!currentUser || deletingRecords) {
+        return;
+    }
+
+    // 전체 삭제 확인
+    if (!confirm(
+        "현재 로그인한 사용자의 모든 기간 내역을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다."
+    )) {
+        return;
+    }
+
+    await deleteFromSupabase();
+
+});
+
+
+// ========================================
+// 37. 프로그램 처음 실행
 // ========================================
 
 // 오늘 날짜 설정
@@ -1370,5 +2151,5 @@ setupDateFilters();
 // 카테고리 설정
 updateCategories();
 
-// 내역 및 통계 화면 표시
-renderRecords();
+// 로그인 상태 확인 및 내역 불러오기
+initializeAuth();
